@@ -222,7 +222,9 @@ is enabled by the additional creation of neck-extended meshes.
   img = nib.load(fname)
   hdr = img.header
   hdr.set_data_dtype(np.int16)
-  data = np.nan_to_num(img.get_fdata()).astype(np.int16)
+  hdr.set_slope_inter(1, 0)
+  data = np.nan_to_num(img.get_fdata())
+  data = np.rint(data * np.iinfo(np.int16).max / np.abs(data).max()).astype(np.int16)
   nib.save(nib.Nifti1Image(data, img.affine, hdr), fname)
   ```
 <!--- 

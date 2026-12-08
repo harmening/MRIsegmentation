@@ -53,8 +53,21 @@ num_vertices = 15000; % number of vertices for scalp and SPM cortex mesh
 num_cortex_verts = 15000; % number of vertices for CAT12 cortex mesh (and parcels)
 maxvoxelvolume = 2; % max volume per tetrahedra of volume mesh (for NIRFASTER)
 
+do_background_removal = false;
 do_preprocessing = false;
 
+
+%% Optional removal of the image background + padding of cut-off faces
+if do_background_removal
+  if T2_optional
+    head_imgs = remove_background({input_img, T2_optional});
+    T2_optional = head_imgs{2};
+  else
+    head_imgs = remove_background({input_img});
+  end
+  input_img = head_imgs{1};
+  [filepath, base_filename, ext] = fileparts(input_img);
+end
 
 %% Optional preprocessing + translation to ACPC (uncomment if you don't want to
 %% preprocess)
