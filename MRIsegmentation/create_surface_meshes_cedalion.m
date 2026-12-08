@@ -16,8 +16,10 @@ function create_surface_meshes_cedalion(input_img, numvertices, input_coordsys, 
 % 2. Saves the final segmentation as segmentedmri.
 % 3. Calls the cgalsurf algorithm for creating a surface mesh for each tissue
 %    class.
-% 4. Corrects for segmentation errors and smoothes the surfaces meshes.
-% 5. Saves the final meshes.
+% 4. Repairs the meshes (unused vertices, small holes, orientation) and stops
+%    if one of them is not a closed surface around its compartment.
+% 5. Corrects for segmentation errors and smoothes the surfaces meshes.
+% 6. Saves the final meshes.
 %
 % Example:
 % create_surface_meshes('/tmp/head/1/'); expects outputs in directory
@@ -99,6 +101,11 @@ if ~numel(dir(fullfile(dirname, strcat('bnd4_', num2str(numverts), '.mat'))))
     cfg2.method = 'iso2mesh'; %'projectmesh' 
 
     bnd = ft_prepare_mesh(cfg2, segmentedmri);
+    bnd = repair_meshes(bnd);
+    voxel_volume = abs(det(segmentedmri.transform(1:3,1:3))) / 1000; % in ml
+    compartment_volumes = cellfun(@(tissue) nnz(segmentedmri.(tissue)), ...
+                                  cfg2.tissue) * voxel_volume;
+    check_closed_surfaces(bnd, compartment_volumes);
     save(fullfile(dirname, strcat('bnd4_', num2str(numverts))), 'bnd');
     % cedalion export
     scalp.pos = bnd(1).pos;
@@ -156,6 +163,104 @@ end
 end %create_surface_meshes
 
 
+
+
+function [bnd] = repair_meshes(bnd)
+  % Removes the vertices that no triangle uses, closes holes of up to 200
+  % boundary edges by a triangle fan around their centroid and makes the
+  % triangles of each mesh face outwards.
+  % (c) Eike Middell, October 2026
+  max_hole_edges = 200;
+  for ii=1:numel(bnd)
+      pos = bnd(ii).pos;
+      tri = bnd(ii).tri;
+
+      used = false(size(pos,1),1);
+      used(tri(:)) = true;
+      new_index = cumsum(used);
+      pos = pos(used,:);
+      tri = new_index(tri);
+
+      % a boundary edge is a directed edge without its reverse
+      edges = [tri(:,[1 2]); tri(:,[2 3]); tri(:,[3 1])];
+      boundary = edges(~ismember(edges(:,[2 1]), edges, 'rows'),:);
+      num_closed = 0;
+      if ~isempty(boundary)
+          next = containers.Map(boundary(:,1), boundary(:,2));
+          unused = containers.Map(boundary(:,1), true(size(boundary,1),1));
+          while ~isempty(keys(unused))
+              start = keys(unused);
+              start = start{1};
+              loop = start;
+              vertex = next(start);
+              remove(unused, start);
+              while vertex ~= start && isKey(unused, vertex)
+                  loop(end+1) = vertex;
+                  remove(unused, vertex);
+                  vertex = next(vertex);
+              end
+              if vertex ~= start || numel(loop) < 3 || ...
+                 numel(loop) > max_hole_edges
+                  continue
+              end
+              pos(end+1,:) = mean(pos(loop,:), 1);
+              centroid = size(pos,1);
+              for j=1:numel(loop)
+                  tri(end+1,:) = [loop(mod(j, numel(loop)) + 1) loop(j) ...
+                                  centroid];
+              end
+              num_closed = num_closed+1;
+          end
+      end
+
+      volume = sum(dot(pos(tri(:,1),:), ...
+                       cross(pos(tri(:,2),:), pos(tri(:,3),:)), 2)) / 6;
+      if volume < 0
+          tri = tri(:,[1 3 2]);
+      end
+
+      if ~all(used) || num_closed > 0 || volume < 0
+          fprintf(['Mesh %d: removed %d unused vertices, closed %d holes, ' ...
+                   'flipped %d.\n'], ii, sum(~used), num_closed, volume < 0);
+      end
+      bnd(ii).pos = pos;
+      bnd(ii).tri = tri;
+  end
+end %repair_meshes
+
+
+function check_closed_surfaces(bnd, compartment_volumes)
+  % Stops when a mesh has boundary or non-manifold edges, is inside out or
+  % encloses less than 80 % of its compartment, i.e. only a shell of it.
+  % Meshes in mm, compartment_volumes in ml.
+  % (c) Eike Middell, October 2026
+  defects = {};
+  for ii=1:numel(bnd)
+      pos = bnd(ii).pos;
+      tri = bnd(ii).tri;
+      enclosed = sum(dot(pos(tri(:,1),:), ...
+                         cross(pos(tri(:,2),:), pos(tri(:,3),:)), 2)) / 6000;
+      edges = sort([tri(:,[1 2]); tri(:,[2 3]); tri(:,[3 1])], 2);
+      [~, ~, edge_index] = unique(edges, 'rows');
+      triangles_per_edge = accumarray(edge_index, 1);
+      num_boundary = nnz(triangles_per_edge == 1);
+      num_nonmanifold = nnz(triangles_per_edge > 2);
+      fprintf(['Mesh %d: %d vertices, %d boundary edges, %d non-manifold ' ...
+               'edges, encloses %.0f of %.0f ml.\n'], ii, size(pos,1), ...
+              num_boundary, num_nonmanifold, enclosed, ...
+              compartment_volumes(ii));
+      if num_boundary > 0 || num_nonmanifold > 0 || ...
+         enclosed < 0.8 * compartment_volumes(ii)
+          defects{end+1} = num2str(ii);
+      end
+  end
+  if ~isempty(defects)
+      error('create_surface_meshes:defect', ...
+            ['Mesh %s is not a closed surface around its compartment. ' ...
+             'Raise the number of vertices or check the tissue masks.'], ...
+            strjoin(defects, ', '));
+  end
+end %check_closed_surfaces
 
 
 function [nrm] = normals(pnt, tri, opt)

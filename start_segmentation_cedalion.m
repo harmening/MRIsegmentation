@@ -85,6 +85,7 @@ if do_preprocessing
 end
 
 %% Start segmentation
+check_segmentation('input', input_img);
 Template = fullfile(CWD, 'Huang_et_al_2013', 'eTPM.nii');
 normalize = false; 
 start_seg(input_img, T2_optional, Template, normalize);
@@ -93,6 +94,7 @@ start_seg(input_img, T2_optional, Template, normalize);
 [filepath, base_filename, ext] = fileparts(input_img);
 isSmooth = true;
 mysegment(filepath, base_filename, isSmooth);
+check_segmentation('masks', filepath);
 
 %% Create meshes
 % for 2SHM
