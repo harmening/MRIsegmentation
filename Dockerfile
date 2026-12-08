@@ -35,8 +35,6 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 # One layer per dependency, so that a failed download only repeats its own step.
-# Archives in docker/dependencies/downloads (e.g. cat12_r2159.zip) take
-# precedence over their download.
 ARG INSTALL="bash /tmp/dependencies/install_dependencies.sh /opt/MRIsegmentation"
 RUN --mount=type=bind,source=docker/dependencies,target=/tmp/dependencies ${INSTALL} fieldtrip
 RUN --mount=type=bind,source=docker/dependencies,target=/tmp/dependencies ${INSTALL} spm12

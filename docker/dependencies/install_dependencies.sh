@@ -4,8 +4,6 @@
 #   bash install_dependencies.sh <target folder> [component ...]
 # Components (default: all, in this order):
 #   fieldtrip spm12 cat12 iso2mesh andys_tools hartmut nifti_tools weighted_spharm
-# An archive placed in ./downloads next to this script (e.g. cat12_r2159.zip)
-# is used instead of its download.
 # ATRA is not installed: its licence has to be accepted at nitrc.org.
 set -euo pipefail
 
@@ -15,12 +13,12 @@ components=("$@")
 if [[ ${#components[@]} -eq 0 ]]; then
     components=(fieldtrip spm12 cat12 iso2mesh andys_tools hartmut nifti_tools weighted_spharm)
 fi
-archives=$(cd "$(dirname "$0")" && pwd)/downloads
 
 FIELDTRIP_COMMIT=2e14f7291090b19568827799096daec7dfb99de8   # tag 20260812
 ISO2MESH_COMMIT=4a0ca5b65d5d292b83b40fd0fdcb742625e573a6    # v1.9.8-94
 HARTMUT_COMMIT=5afbc3ca2776023a26720fd27339cb238cbf62f3     # after v1.1
 CAT12_RELEASE=r2159                                         # CAT12.8.2
+CAT12_COMMIT=ad817d1c4eadf40908f6628078c3ff9bcd739aed       # first commit stamped r2159
 
 clone_commit() {
     local url=$1 folder=$2 commit=$3 attempt
@@ -42,11 +40,6 @@ clone_commit() {
 download() {
     local file=$1 url
     shift
-    if [[ -f $archives/$(basename "$file") ]]; then
-        echo "using $archives/$(basename "$file")"
-        cp "$archives/$(basename "$file")" "$file"
-        return 0
-    fi
     for url in "$@"; do
         echo "downloading $url"
         if wget -nv --tries=5 --waitretry=10 --timeout=60 -O "$file" "$url"; then
@@ -74,14 +67,15 @@ install_spm12() {
 }
 
 install_cat12() {
-    download "cat12_${CAT12_RELEASE}.zip" \
-        "https://www.neuro.uni-jena.de/cat12/cat12_${CAT12_RELEASE}.zip" \
-        "http://www.neuro.uni-jena.de/cat12/cat12_${CAT12_RELEASE}.zip"
-    rm -rf fieldtrip/external/spm12/toolbox/cat12
-    mkdir -p fieldtrip/external/spm12/toolbox
-    unzip -q "cat12_${CAT12_RELEASE}.zip" -d fieldtrip/external/spm12/toolbox/
-    rm "cat12_${CAT12_RELEASE}.zip"
-    grep -q "Version ${CAT12_RELEASE#r} " fieldtrip/external/spm12/toolbox/cat12/Contents.m
+    local cat12=fieldtrip/external/spm12/toolbox/cat12
+    clone_commit https://github.com/ChristianGaser/cat12.git "$cat12" "$CAT12_COMMIT"
+    # folders that CAT's released archives do not contain
+    (cd "$cat12" && rm -rf .github atlases_surfaces_not_distributed batches \
+        check_pipeline development internal templates_animals \
+        templates_animals_surfaces templates_external \
+        templates_MNI152NLin2009cAsym_1mm templates_MNI152NLin2009cSym \
+        templates_volumes_not_distributed templates_volumes_old)
+    grep -q "Version ${CAT12_RELEASE#r} " "$cat12/Contents.m"
 }
 
 install_iso2mesh() {

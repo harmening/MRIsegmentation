@@ -5,4 +5,3 @@ fieldtrip
 iso2mesh
 parallel*.py
 build
-docker/dependencies/downloads

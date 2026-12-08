@@ -69,10 +69,9 @@ $ make external-distclean
 $ make external && make external-install
 $ cd ../../../../ && rm spm12.zip
 # Install CAT12
-$ wget -P ./ http://www.neuro.uni-jena.de/cat12/cat12_r2159.zip
-$ rm -r ./fieldtrip/external/spm12/toolbox/cat12
-$ unzip cat12_r2159.zip -d ./fieldtrip/external/spm12/toolbox/
-$ rm cat12_r2159.zip
+$ rm -rf ./fieldtrip/external/spm12/toolbox/cat12
+$ git clone https://github.com/ChristianGaser/cat12.git ./fieldtrip/external/spm12/toolbox/cat12
+$ git -C ./fieldtrip/external/spm12/toolbox/cat12 checkout ad817d1
 # Install iso2mesh
 $ git clone https://github.com/fangq/iso2mesh.git
 # Download Andy's tools
