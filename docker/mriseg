@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# mriseg - run one MATLAB statement of the MRIsegmentation pipeline.
+#
+# Usage:
+#   mriseg "<matlab statement>"
+#   mriseg "start_segmentation_cedalion('/data/sub01/T1.nii')"
+#
+# Uses the compiled pipeline on the MATLAB Runtime when it is installed
+# ($MRISEG_HOME/standalone), otherwise MATLAB itself, which needs a licence
+# (e.g. MLM_LICENSE_FILE=27000@server).
+set -euo pipefail
+
+if [[ $# -ne 1 || $1 == -h || $1 == --help ]]; then
+    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+    exit $(( $# == 1 ? 0 : 1 ))
+fi
+
+: "${MRISEG_HOME:=/opt/MRIsegmentation}"
+: "${MRISEG_CODE:=$MRISEG_HOME}"
+export MRISEG_HOME MRISEG_CODE
+export MATLAB_SHELL=/bin/bash
+if [[ -n ${ARTHOME:-} ]]; then
+    export PATH="$ARTHOME/bin:$PATH"
+fi
+
+if [[ -x "$MRISEG_HOME/standalone/run_mriseg.sh" ]]; then
+    export MCR_CACHE_ROOT="${MCR_CACHE_ROOT:-/tmp/mriseg-mcr-$(id -u)}"
+    mkdir -p "$MCR_CACHE_ROOT"
+    exec "$MRISEG_HOME/standalone/run_mriseg.sh" "$MATLAB_RUNTIME_ROOT" "$1"
+fi
+exec matlab -batch "addpath(fullfile('$MRISEG_CODE', 'docker')); mriseg_init; $1"

@@ -1,0 +1,14 @@
+.git
+**/.DS_Store
+# dependencies of a local installation; the images install their own copies
+art
+fieldtrip
+HArtMuT
+hartmut
+Huang_et_al_2013
+iso2mesh
+weighted-SPHARM
+**/NIfTI_20140122
+TPM.nii
+*.zip
+images
