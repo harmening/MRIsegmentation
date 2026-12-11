@@ -98,11 +98,39 @@ $ rm atra1.0_*.tar; rm atra1.0_*.tar.gz;
 ### How to start segmentation:
 - The MRI scan needs to be in NIfTI file format (.nii or .nii.gz).
 ```bash
-# Change parameters in start_segmentation.m (EEG pipeline) and run 
-$ matlab -r "start_segmentation(./example_head/T1.nii); exit;"
-# For fNIRS/DOT run
-$ matlab -r "start_segmentation_cedalion(./example_head/T1.nii); exit;"
+# EEG pipeline
+$ matlab -r "start_segmentation('./example_head/T1.nii'); exit;"
+# fNIRS/DOT pipeline
+$ matlab -r "start_segmentation_cedalion('./example_head/T1.nii'); exit;"
 ```
+- Both functions take three optional arguments: `start_segmentation(T1, T2, do_preprocessing, do_background_removal)`.
+  - `T2`: a T2 weighted scan of the same head that supports the segmentation (`[]` for none).
+  - `do_preprocessing` (default `false`): [translation into the ACPC-coordinate system](#translation-to-acpc) with atra before the segmentation. The artefact sourcemodel of the EEG pipeline is only created with this option.
+  - `do_background_removal` (default `false`): sets the image background to zero and pads faces that are cut off by the field of view. The pipeline then continues on `<name>_head.nii`.
+- Results are stored next to the MRI scan.
+
+### Docker
+The `Dockerfile` builds the pipeline with all its pinned dependencies (`docker/dependencies/install_dependencies.sh`) as two images:
+- `mrisegmentation`: the compiled pipeline on the free MATLAB Runtime. No MATLAB licence needed.
+- `mrisegmentation-matlab`: MATLAB with the pipeline. Needs a MATLAB licence at run time and is used to compile the pipeline.
+
+Inside both images `mriseg "<matlab statement>"` runs one statement of the pipeline:
+```bash
+# Released image
+$ docker pull ghcr.io/harmening/mrisegmentation:v1.2
+$ docker run --rm -v /path/to/data:/data ghcr.io/harmening/mrisegmentation:v1.2 \
+      mriseg "start_segmentation_cedalion('/data/sub01/T1.nii')"
+```
+```bash
+# Or build the images yourself (compiling needs MATLAB Compiler)
+$ docker build --target matlab -t mrisegmentation-matlab .
+$ docker run --rm -e MLM_LICENSE_FILE=27000@server \
+      -v "$PWD":/MRIsegmentation -e MRISEG_CODE=/MRIsegmentation mrisegmentation-matlab \
+      mriseg "compile_standalone('/MRIsegmentation/build/standalone')"
+$ docker build -t mrisegmentation .
+```
+- Give the container 16 GB of memory. The volume meshes of scans with a high resolution need most of it.
+- atra is not part of the images. To use `do_preprocessing`, mount your atra installation and set `ARTHOME`: `-v /path/to/art:/opt/art:ro -e ARTHOME=/opt/art`.
 <!--- 
 # Or alternatively in parallel:
 $ python parallel.py ./data/MRI_scan1/T1.nii ./data/MRI_scan2/T1.img ./data/MRI_scan3/T1.nii.gz
@@ -115,6 +143,7 @@ $ python parallel.py ./data/MRI_scan1/T1.nii ./data/MRI_scan2/T1.img ./data/MRI_
 
 
 ## Translation to ACPC
+ - Optional step (`do_preprocessing`), switched off by default.
  - Anatomical landmark detection, especially anterior and posterior 
    <img align="right" width="200" src="images/t1_mprage_orion.png"> <br>
  commissures (AC/PC).
