@@ -76,6 +76,13 @@ install_cat12() {
         templates_MNI152NLin2009cAsym_1mm templates_MNI152NLin2009cSym \
         templates_volumes_not_distributed templates_volumes_old)
     grep -q "Version ${CAT12_RELEASE#r} " "$cat12/Contents.m"
+    # same batch options and defaults in the compiled pipeline as in MATLAB
+    sed -i '/^if isdeployed, cat\.extopts\.expertgui = 1; end/d' "$cat12/cat_defaults.m"
+    sed -i '/^if isdeployed, expert = 1; end/d' "$cat12/tbx_cfg_cat.m"
+    if grep -q 'isdeployed.*expert' "$cat12/cat_defaults.m" "$cat12/tbx_cfg_cat.m"; then
+        echo "CAT12 still switches to expert mode when deployed" >&2
+        return 1
+    fi
 }
 
 install_iso2mesh() {

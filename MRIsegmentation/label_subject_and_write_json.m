@@ -313,11 +313,12 @@ function out = try_name(opts, mapField, key, nameByKey, nameByOrd, defaultVal)
     end
     [hit, val] = map_lookup(M, key);
     if hit, out = string(val); return; end
+    % the label values count the labelmap entries from zero
+    if ~isempty(nameByOrd) && double(key) >= 0 && double(key) < numel(nameByOrd)
+        out = nameByOrd(double(key) + 1); return;
+    end
     [hit, val] = map_lookup(nameByKey, key);
     if hit, out = string(val); return; end
-    if ~isempty(nameByOrd) && double(key) >= 1 && double(key) <= numel(nameByOrd)
-        out = nameByOrd(double(key)); return;
-    end
     out = defaultVal;
 end
 
@@ -326,10 +327,10 @@ function out = try_color_strict(opts, mapField, key, colorByKey, colorByOrd, def
         tmp = opts.(mapField); if isa(tmp, 'containers.Map'), M = tmp; end
     end
     [hit, val] = map_lookup(M, key);
-    if ~hit, [hit, val] = map_lookup(colorByKey, key); end
-    if ~hit && ~isempty(colorByOrd) && double(key) >= 1 && double(key) <= size(colorByOrd,1)
-        val = colorByOrd(double(key),:); hit = true;
+    if ~hit && ~isempty(colorByOrd) && double(key) >= 0 && double(key) < size(colorByOrd,1)
+        val = colorByOrd(double(key) + 1,:); hit = true;
     end
+    if ~hit, [hit, val] = map_lookup(colorByKey, key); end
     if ~hit, val = defaultVal; end
     val = double(val); val = val(:).';
     if numel(val) ~= 3, error('Color for label %d is not 1x3.', int32(key)); end

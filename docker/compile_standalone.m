@@ -44,6 +44,7 @@ included = [fullfile(home, 'fieldtrip', fieldtrip_parts), ...
              fullfile(code, 'start_segmentation_cedalion.m')}];
 additional_files = [repmat({'-a'}, 1, numel(included)); included];
 
+cd(code); % start_segmentation*.m of this checkout, not of $MRISEG_HOME
 mcc('-m', '-v', '-o', 'mriseg', '-d', output_dir, '-R', '-nodisplay', ...
     additional_files{:}, fullfile(code, 'docker', 'mriseg_standalone.m'));
 

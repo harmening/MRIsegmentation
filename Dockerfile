@@ -62,7 +62,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 ENV PATH=${MATLAB_INSTALL_LOCATION}/bin:${PATH}
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends ca-certificates unzip wget xvfb && \
+    apt-get install -y --no-install-recommends ca-certificates libblas3 liblapack3 unzip wget xvfb && \
     rm -rf /var/lib/apt/lists/*
 
 RUN wget -q https://www.mathworks.com/mpm/glnxa64/mpm && \
@@ -103,6 +103,10 @@ USER root
 ENV AGREE_TO_MATLAB_RUNTIME_LICENSE=yes \
     MATLAB_RUNTIME_ROOT=/opt/matlabruntime/${MATLAB_RELEASE} \
     MRISEG_HOME=/opt/MRIsegmentation
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends libblas3 liblapack3 && \
+    rm -rf /var/lib/apt/lists/*
 
 COPY --from=dependencies /opt/MRIsegmentation ${MRISEG_HOME}
 COPY MRIsegmentation ${MRISEG_HOME}/MRIsegmentation
