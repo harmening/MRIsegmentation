@@ -1,8 +1,17 @@
-function start_segmentation_cedalion(input_img, T2_optional)
+function start_segmentation_cedalion(input_img, T2_optional, ...
+                                     do_preprocessing, ...
+                                     do_background_removal)
 %
 % Input:        input_img <string> fullpath to T1 MRI image to be segmented
 %               T2_optional <string> fullpath to T2 weighted MRI image.
 %                                    Supports SPM during segmentation.
+%               do_preprocessing <logical> align the MRI to ACPC with ATRA
+%                                          before the segmentation (optional,
+%                                          default false).
+%               do_background_removal <logical> set the image background to
+%                                               zero and pad cut-off faces
+%                                               before the segmentation
+%                                               (optional, default false).
 %
 % This function calls step-by-step the full segmentation pipeline (without)
 % preprocessing. It does the following:
@@ -38,6 +47,12 @@ CWD = pwd;
 if nargin <2 || isempty(T2_optional) %no T2 specified
     T2_optional = [];
 end
+if nargin < 3 || isempty(do_preprocessing)
+    do_preprocessing = false;
+end
+if nargin < 4 || isempty(do_background_removal)
+    do_background_removal = false;
+end
 %input_img = fullfile(CWD, 'data', 'example.img');
 disp(T2_optional);
 %T2_optional = [];
@@ -53,8 +68,6 @@ num_vertices = 15000; % number of vertices for scalp and SPM cortex mesh
 num_cortex_verts = 15000; % number of vertices for CAT12 cortex mesh (and parcels)
 maxvoxelvolume = 2; % max volume per tetrahedra of volume mesh (for NIRFASTER)
 
-do_background_removal = false;
-do_preprocessing = false;
 
 
 %% Optional removal of the image background + padding of cut-off faces

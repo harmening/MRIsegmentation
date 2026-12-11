@@ -99,7 +99,7 @@ function seg2 = prepend_terminal_slices(seg, nPad, nSlices, padModeOther)
 % original inferior empty slices (1..kT-1) for each non-scalp tissue with its
 % own terminal content (slice kT), so tissues don't "disappear" below.
 %
-% Assumes dim3 is inferior->superior increasing.
+% The inferior end is taken from seg.transform (voxel axis along world z).
 
 if nargin < 4 || isempty(padModeOther)
   padModeOther = 'zeros';
@@ -123,6 +123,19 @@ for i=1:numel(fn)
     tissues{end+1} = f; %#ok<AGROW>
   end
 end
+
+% the slices below are counted along the third axis from the inferior end
+[~, inferior_axis] = max(abs(seg.transform(3,1:3)));
+inferior_first = seg.transform(3,inferior_axis) > 0;
+axis_order = [setdiff(1:3, inferior_axis), inferior_axis];
+for it = 1:numel(tissues)
+  seg2.(tissues{it}) = permute(seg2.(tissues{it}), axis_order);
+  if ~inferior_first
+    seg2.(tissues{it}) = flip(seg2.(tissues{it}), 3);
+  end
+end
+dim = size(seg2.scalp);
+nx = dim(1); ny = dim(2); nz = dim(3);
 
 % -------- SCALP: walking cumulative OR over first nSlices non-empty region --------
 scalpBin = (seg2.scalp ~= 0);
@@ -202,12 +215,21 @@ for it = 1:numel(tissues)
   seg2.(t) = volNew;
 end
 
-seg2.dim = [nx ny newNz];
+% back to the axis order of the input
+for it = 1:numel(tissues)
+  if ~inferior_first
+    seg2.(tissues{it}) = flip(seg2.(tissues{it}), 3);
+  end
+  seg2.(tissues{it}) = ipermute(seg2.(tissues{it}), axis_order);
+end
+seg2.dim = size(seg2.scalp);
 
-% update transform once (we prepended for all tissues)
-Shift = eye(4);
-Shift(3,4) = -nPad;
-seg2.transform = seg2.transform * Shift;
+% slices added before the first one shift the voxel indices
+if inferior_first
+  Shift = eye(4);
+  Shift(inferior_axis,4) = -nPad;
+  seg2.transform = seg2.transform * Shift;
+end
 
 fprintf(['Scalp: walking OR fill k0=%d..kEnd=%d, filled below k0. ', ...
          'Other tissues: padModeOther=%s (and filled inferior empty region if copyterminal). ', ...

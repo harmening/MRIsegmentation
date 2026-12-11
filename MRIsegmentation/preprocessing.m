@@ -57,7 +57,10 @@ end
 
 % Run atra
 options = '-v -orient RAS';
-system(['cd ', filepath, ';', 'atra ', options, ' -i ', imagelist]);
+status = system(['cd ', filepath, ';', 'atra ', options, ' -i ', imagelist]);
+if status ~= 0
+    error('preprocessing:atra', 'atra failed with exit status %d.', status);
+end
 
 % atra clean up % not necessary anymore
 %output = {fullfile(filepath, strcat(filename, '*')), imagelist,

@@ -1,9 +1,13 @@
-function align_nonlinear(input_img, scalp)
+function align_nonlinear(input_img, scalp, template_dir)
 %
 % Input:        input_img <string> fullpath to folder, where the aligned
 %                                  electrodes shall be stored.
 %               scalp <struct> triangular mesh consisting of node positions
 %                              and triangle list.
+%               template_dir <string> folder with the template electrodes and
+%                                     fiducials (optional, default
+%                                     fieldtrip_mni_templates next to the
+%                                     MRIsegmentation folder).
 %
 % This function aligns the template electrode positions and fiducials from the
 % fieldtrip_mni_templates folder to the individual head as defined by the
@@ -22,13 +26,16 @@ function align_nonlinear(input_img, scalp)
 % Neurotechnology group, Technische Universität Berlin, Germany
 
 [dirname, base_filename, ext] = fileparts(input_img);
-cwd = fileparts(mfilename('fullpath'));
+if nargin < 3
+    template_dir = fullfile(fileparts(fileparts(mfilename('fullpath'))), ...
+                            'fieldtrip_mni_templates');
+end
 
 %% SPM nonlinear transformation matrix
 nonlin_map = fullfile(dirname, strcat('y_', base_filename, ext));
 
 %% Electrodes
-load(fullfile(fileparts(cwd), 'fieldtrip_mni_templates', 'standard_1005.mat'));
+load(fullfile(template_dir, 'standard_1005.mat'));
 elec_aligned = applyDeformationElecs(nonlin_map, elec);
 %ft_plot_mesh(scalp); ft_plot_sens(ft_convert_units(elec_aligned, 'mm'));
 cfg = [];
@@ -38,7 +45,7 @@ elec_aligned = ft_electroderealign(cfg, elec_aligned);
 %ft_plot_mesh(scalp); ft_plot_sens(ft_convert_units(elec_aligned, 'mm'));
 save(fullfile(dirname, strcat('elec_', 'standard_1005.mat')), 'elec_aligned');
 
-load(fullfile(fileparts(cwd), 'fieldtrip_mni_templates', 'standard_1010.mat'));
+load(fullfile(template_dir, 'standard_1010.mat'));
 elec_aligned = applyDeformationElecs(nonlin_map, elec);
 %ft_plot_mesh(scalp_mm); ft_plot_sens(ft_convert_units(elec_aligned, 'mm'));
 cfg = [];
@@ -48,7 +55,7 @@ elec_aligned = ft_electroderealign(cfg, elec_aligned);
 %ft_plot_mesh(scalp_mm); ft_plot_sens(ft_convert_units(elec_aligned, 'mm'));
 save(fullfile(dirname, strcat('elec_', 'standard_1010.mat')), 'elec_aligned');
 
-load(fullfile(fileparts(cwd), 'fieldtrip_mni_templates', 'standard_1020.mat'));
+load(fullfile(template_dir, 'standard_1020.mat'));
 elec_aligned = applyDeformationElecs(nonlin_map, elec);
 %ft_plot_mesh(scalp_mm); ft_plot_sens(ft_convert_units(elec_aligned, 'mm'));
 cfg = [];
@@ -59,7 +66,7 @@ elec_aligned = ft_electroderealign(cfg, elec_aligned);
 save(fullfile(dirname, strcat('elec_', 'standard_1020.mat')), 'elec_aligned');
 
 %% Fiducials
-load(fullfile(fileparts(cwd), 'fieldtrip_mni_templates', 'fiducials.mat'));
+load(fullfile(template_dir, 'fiducials.mat'));
 fiducials_aligned = applyDeformationElecs(nonlin_map, fiducials);
 %ft_plot_mesh(scalp_mm); ft_plot_sens(ft_convert_units(fiducials_aligned, 'mm'));
 cfg = [];

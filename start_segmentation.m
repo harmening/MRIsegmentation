@@ -1,8 +1,16 @@
-function start_segmentation(input_img, T2_optional)
+function start_segmentation(input_img, T2_optional, do_preprocessing, ...
+                            do_background_removal)
 %
 % Input:        input_img <string> fullpath to T1 MRI image to be segmented
 %               T2_optional <string> fullpath to T2 weighted MRI image.
 %                                    Supports SPM during segmentation.
+%               do_preprocessing <logical> align the MRI to ACPC with ATRA
+%                                          before the segmentation (optional,
+%                                          default false).
+%               do_background_removal <logical> set the image background to
+%                                               zero and pad cut-off faces
+%                                               before the segmentation
+%                                               (optional, default false).
 %
 % This function calls step-by-step the full segmentation pipeline (without)
 % preprocessing. It does the following:
@@ -37,6 +45,12 @@ CWD = pwd; %erase(mfilename('fullpath'), 'start_segmentation'); %mfilename('full
 if nargin <2 || isempty(T2_optional) %no T2 specified
     T2_optional = [];
 end
+if nargin < 3 || isempty(do_preprocessing)
+    do_preprocessing = false;
+end
+if nargin < 4 || isempty(do_background_removal)
+    do_background_removal = false;
+end
 %input_img = fullfile(CWD, 'data', 'example.img');
 disp(T2_optional);
 %T2_optional = [];
@@ -53,8 +67,6 @@ num_vertices = 1922; % number of vertices of every surface mesh
 maxvoxelvolume = 2; % max volume per tetrahedra of volume mesh
 num_sources = 4000; % number of cortical sources in sourcemodel
 %10000
-do_background_removal = false;
-do_preprocessing = true;
 
 
 %% Optional removal of the image background + padding of cut-off faces
@@ -109,7 +121,8 @@ create_volume_meshes(input_img, maxvoxelvolume);
 [dirname, base_filename, ext] = fileparts(input_img);
 load(fullfile(dirname, strcat('bnd4_', num2str(num_vertices), ...
               '_corrected.mat')));
-align_nonlinear(input_img, new_bnd(1));
+align_nonlinear(input_img, new_bnd(1), ...
+                fullfile(CWD, 'fieldtrip_mni_templates'));
 
 
 %% Create artefact sourcemodel a la HArtMuT

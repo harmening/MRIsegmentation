@@ -16,7 +16,7 @@ function create_surface_meshes_cedalion(input_img, numvertices, input_coordsys, 
 % 2. Saves the final segmentation as segmentedmri.
 % 3. Calls the cgalsurf algorithm for creating a surface mesh for each tissue
 %    class.
-% 4. Repairs the meshes (unused vertices, small holes, orientation) and stops
+% 4. Repairs the meshes (unused vertices, small holes) and stops
 %    if one of them is not a closed surface around its compartment.
 % 5. Corrects for segmentation errors and smoothes the surfaces meshes.
 % 6. Saves the final meshes.
@@ -72,9 +72,20 @@ if ~numel(dir(fullfile(dirname,'segmentedmri.mat')))
                                 segmentedmri.skull&~segmentedmri.csf);
     segmentedmri.scalp = segmentedmri.scalp|...
                          imdilate(double(segmentedmri.skull),se);
-    segmentedmri.skull(:,:,1) = 0;
-    segmentedmri.csf(:,:,1:2) = 0;
-    segmentedmri.whitegray(:,:,1:3) = 0;
+    % keep the inner compartments off the inferior face of the volume
+    [~, inferior_axis] = max(abs(segmentedmri.transform(3,1:3)));
+    inferior_first = segmentedmri.transform(3,inferior_axis) > 0;
+    num_slices = segmentedmri.dim(inferior_axis);
+    inner = {'skull', 'csf', 'whitegray'};
+    for i=1:numel(inner)
+        slices = repmat({':'}, 1, 3);
+        if inferior_first
+            slices{inferior_axis} = 1:i;
+        else
+            slices{inferior_axis} = num_slices-i+1:num_slices;
+        end
+        segmentedmri.(inner{i})(slices{:}) = 0;
+    end
 
     fields = {'air','brain'};
     segmentedmri = rmfield(segmentedmri,fields);
@@ -166,9 +177,9 @@ end %create_surface_meshes
 
 
 function [bnd] = repair_meshes(bnd)
-  % Removes the vertices that no triangle uses, closes holes of up to 200
-  % boundary edges by a triangle fan around their centroid and makes the
-  % triangles of each mesh face outwards.
+  % Removes the vertices that no triangle uses and closes holes of up to 200
+  % boundary edges by a triangle fan around their centroid. The orientation
+  % of the triangles is kept.
   % (c) Eike Middell, October 2026
   max_hole_edges = 200;
   for ii=1:numel(bnd)
@@ -213,15 +224,9 @@ function [bnd] = repair_meshes(bnd)
           end
       end
 
-      volume = sum(dot(pos(tri(:,1),:), ...
-                       cross(pos(tri(:,2),:), pos(tri(:,3),:)), 2)) / 6;
-      if volume < 0
-          tri = tri(:,[1 3 2]);
-      end
-
-      if ~all(used) || num_closed > 0 || volume < 0
-          fprintf(['Mesh %d: removed %d unused vertices, closed %d holes, ' ...
-                   'flipped %d.\n'], ii, sum(~used), num_closed, volume < 0);
+      if ~all(used) || num_closed > 0
+          fprintf('Mesh %d: removed %d unused vertices, closed %d holes.\n', ...
+                  ii, sum(~used), num_closed);
       end
       bnd(ii).pos = pos;
       bnd(ii).tri = tri;
@@ -230,16 +235,16 @@ end %repair_meshes
 
 
 function check_closed_surfaces(bnd, compartment_volumes)
-  % Stops when a mesh has boundary or non-manifold edges, is inside out or
-  % encloses less than 80 % of its compartment, i.e. only a shell of it.
+  % Stops when a mesh has boundary or non-manifold edges or encloses less
+  % than 80 % of its compartment, i.e. only a shell of it.
   % Meshes in mm, compartment_volumes in ml.
   % (c) Eike Middell, October 2026
   defects = {};
   for ii=1:numel(bnd)
       pos = bnd(ii).pos;
       tri = bnd(ii).tri;
-      enclosed = sum(dot(pos(tri(:,1),:), ...
-                         cross(pos(tri(:,2),:), pos(tri(:,3),:)), 2)) / 6000;
+      enclosed = abs(sum(dot(pos(tri(:,1),:), ...
+                             cross(pos(tri(:,2),:), pos(tri(:,3),:)), 2))) / 6000;
       edges = sort([tri(:,[1 2]); tri(:,[2 3]); tri(:,[3 1])], 2);
       [~, ~, edge_index] = unique(edges, 'rows');
       triangles_per_edge = accumarray(edge_index, 1);

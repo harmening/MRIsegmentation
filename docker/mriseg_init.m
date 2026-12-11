@@ -19,6 +19,7 @@ if ~isdeployed
     addpath(fullfile(home, 'fieldtrip', 'external', 'openmeeg'));
     addpath(fullfile(home, 'fieldtrip', 'external', 'freesurfer'));
     addpath(spm12);
+    addpath(fullfile(spm12, 'compat'));
     addpath(fullfile(spm12, 'toolbox', 'cat12'));
     addpath(fullfile(home, 'iso2mesh'));
     addpath(fullfile(home, 'Huang_et_al_2013'));

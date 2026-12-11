@@ -18,7 +18,7 @@ FIELDTRIP_COMMIT=2e14f7291090b19568827799096daec7dfb99de8   # tag 20260812
 ISO2MESH_COMMIT=4a0ca5b65d5d292b83b40fd0fdcb742625e573a6    # v1.9.8-94
 HARTMUT_COMMIT=5afbc3ca2776023a26720fd27339cb238cbf62f3     # after v1.1
 CAT12_RELEASE=r2159                                         # CAT12.8.2
-CAT12_COMMIT=ad817d1c4eadf40908f6628078c3ff9bcd739aed       # first commit stamped r2159
+CAT12_COMMIT=ad817d1c4eadf40908f6628078c3ff9bcd739aed       # r2160, Contents.m still says r2159
 
 clone_commit() {
     local url=$1 folder=$2 commit=$3 attempt
@@ -62,8 +62,8 @@ install_spm12() {
     rm -rf fieldtrip/external/spm12
     unzip -q spm12.zip -d fieldtrip/external/
     rm spm12.zip
-    find fieldtrip/external/spm12/external/fieldtrip/compat \
-        -mindepth 1 -maxdepth 1 -type d -name 'matlablt*' -exec rm -rf {} +
+    # SPM12's own FieldTrip copy would replace the pinned FieldTrip in the compiled pipeline
+    rm -rf fieldtrip/external/spm12/external/fieldtrip
 }
 
 install_cat12() {
@@ -80,6 +80,9 @@ install_cat12() {
 
 install_iso2mesh() {
     clone_commit https://github.com/fangq/iso2mesh.git iso2mesh "$ISO2MESH_COMMIT"
+    # stop when cgalmesh fails, e.g. killed for lack of memory
+    sed -i "s/^system(cmd);\$/if system(cmd) ~= 0, error('cgalmesh failed: %s', cmd); end/" iso2mesh/cgalv2m.m
+    grep -q "^if system(cmd) ~= 0, error('cgalmesh failed: %s', cmd); end\$" iso2mesh/cgalv2m.m
 }
 
 install_andys_tools() {
@@ -111,6 +114,9 @@ install_weighted_spharm() {
         https://pages.stat.wisc.edu/~mchung/research/amygdala/SPHARMsmooth2.m
     download weighted-SPHARM/SPHARMvectorize.m \
         https://pages.stat.wisc.edu/~mchung/softwares/weighted-SPHARM/SPHARMvectorize.m
+    # size() drops the subject dimension of a single subject
+    sed -i 's/^subject=s(3);/subject=size(fourier_coeff.x,3);/' weighted-SPHARM/SPHARMvectorize.m
+    grep -q '^subject=size(fourier_coeff.x,3);' weighted-SPHARM/SPHARMvectorize.m
 }
 
 declare -A installed_folder=(
