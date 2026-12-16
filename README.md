@@ -103,11 +103,12 @@ $ matlab -r "start_segmentation('./example_head/T1.nii'); exit;"
 # fNIRS/DOT pipeline
 $ matlab -r "start_segmentation_cedalion('./example_head/T1.nii'); exit;"
 ```
-- Both functions take three optional arguments: `start_segmentation(T1, T2, do_preprocessing, do_background_removal)`.
+- Both functions take the same three optional arguments, `start_segmentation(T1, T2, do_preprocessing, do_background_removal)`; `start_segmentation_cedalion(T1, T2, do_preprocessing, do_background_removal, brain_surface)` takes a fourth.
   - `T2`: a T2 weighted scan of the same head that supports the segmentation (`[]` for none).
   - `do_preprocessing` (default `false`): [translation into the ACPC-coordinate system](#translation-to-acpc) with atra before the segmentation. The artefact sourcemodel of the EEG pipeline is only created with this option.
-  - `do_background_removal` (default `false`): sets the image background to zero and pads faces that are cut off by the field of view. The pipeline then continues on `<name>_head.nii`.
-- Results are stored next to the MRI scan.
+  - `do_background_removal` (default `false`): sets the image background to zero and pads faces that are cut off by the field of view. The pipeline then continues on `<name>_head.nii`. Use it when the segmentation stops with `check_segmentation:classes` (SPM returned empty tissue classes).
+  - `brain_surface` (default `'mid'`, fNIRS/DOT pipeline only): the CAT12 cortex surface written as `mask_brain.obj`, `'pial'`, `'mid'` (CAT12's central surface) or `'white'`. Like CAT12's own pial surface, `cortex_pial.obj` is closed but intersects itself where the banks of narrow sulci touch and at the midline; use `'mid'` where an intersection-free surface matters.
+- Results are stored next to the MRI scan. The fNIRS/DOT pipeline writes all three cortex surfaces as `cortex_pial.obj`, `cortex_mid.obj` and `cortex_white.obj` with 15,000 vertices each, the same vertex order and the same faces, so the vertex indices in `parcels.json` hold for each of them.
 
 ### Docker
 The `Dockerfile` builds the pipeline with all its pinned dependencies (`docker/dependencies/install_dependencies.sh`) as two images:
@@ -273,7 +274,7 @@ If you find MRIsegmentation useful for your research, please consider citing:
         month = {11},
         title = {{MRIsegmentation}},
         url = {https://github.com/harmening/MRIsegmentation},
-        version = {1.1},
+        version = {1.2.1},
         year = {2022}
 }
 ```

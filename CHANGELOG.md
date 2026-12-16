@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2.1 (2026-12-16)
+- fNIRS/DOT pipeline: pial, central and white cortex surfaces as `cortex_*.obj`; the new argument `brain_surface` chooses `mask_brain.obj` (default `mid`, as before)
+- fNIRS/DOT pipeline: the cortex has exactly the requested number of vertices instead of two more, so vertex indices of earlier runs do not carry over
+- Both pipelines stop with a clear error when SPM's segmentation returns empty tissue classes
+
 ## v1.2 (2026-12-11)
 - New fNIRS/DOT pipeline for cedalion (`start_segmentation_cedalion`) with Schaefer parcellation labels
 - New exports: MNE-Python subject folder, HArtMuT artefact sourcemodel, SPHARM of the cortex
