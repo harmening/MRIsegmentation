@@ -102,6 +102,7 @@ check_segmentation('input', input_img);
 Template = fullfile(CWD, 'Huang_et_al_2013', 'eTPM.nii');
 normalize = false; 
 start_seg(input_img, T2_optional, Template, normalize);
+check_segmentation('classes', input_img);
 
 %% Andy's tools (post processing)
 [filepath, base_filename, ext] = fileparts(input_img);
