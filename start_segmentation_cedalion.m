@@ -1,6 +1,6 @@
 function start_segmentation_cedalion(input_img, T2_optional, ...
                                      do_preprocessing, ...
-                                     do_background_removal)
+                                     do_background_removal, brain_surface)
 %
 % Input:        input_img <string> fullpath to T1 MRI image to be segmented
 %               T2_optional <string> fullpath to T2 weighted MRI image.
@@ -12,6 +12,9 @@ function start_segmentation_cedalion(input_img, T2_optional, ...
 %                                               zero and pad cut-off faces
 %                                               before the segmentation
 %                                               (optional, default false).
+%               brain_surface <string> CAT12 surface written as
+%                                      mask_brain.obj: 'pial', 'mid' or
+%                                      'white' (optional, default 'mid').
 %
 % This function calls step-by-step the full segmentation pipeline (without)
 % preprocessing. It does the following:
@@ -25,8 +28,8 @@ function start_segmentation_cedalion(input_img, T2_optional, ...
 %    using iso2mesh and CGAL.
 % 5. start_cat calls CAT12 for reliable gm and wm surface extraction.
 % 6. CAT12's gm/wm output meshes are used by label_subject_and_write_json for
-%    exporting a high-resolution cortex surface and adding SchaeferParcels to
-%    it.
+%    exporting the pial, mid and white cortex surfaces and adding
+%    SchaeferParcels to them.
 %
 % Example:
 % segmentmri('/tmp/head/1/T1.nii'); 
@@ -34,8 +37,9 @@ function start_segmentation_cedalion(input_img, T2_optional, ...
 % tissue masks ('mask...'), segmented MRI (segmentedmri.mat), SPM scalp mesh
 % are store as mask_scalp<num_verts>.stl and mask_scalp<num_verts>_smoothed.stl
 % and SPM cortex mesh as mask_cortex<num_verts>.stl.
-% CAT12 cortex surface is stored as mask_brain.obj and it's parcellation
-% information as parcels.json.
+% CAT12 cortex surfaces are stored as cortex_pial.obj, cortex_mid.obj and
+% cortex_white.obj, the one chosen by brain_surface also as mask_brain.obj, and
+% their parcellation information as parcels.json.
 % Nirfast meshes (mesh6_maxvox2.msh) in RAS for photon simulation using NIRFAST.
 % 
 % (c) Nils Harmening, September 2025
@@ -52,6 +56,9 @@ if nargin < 3 || isempty(do_preprocessing)
 end
 if nargin < 4 || isempty(do_background_removal)
     do_background_removal = false;
+end
+if nargin < 5 || isempty(brain_surface)
+    brain_surface = 'mid';
 end
 %input_img = fullfile(CWD, 'data', 'example.img');
 disp(T2_optional);
@@ -130,7 +137,8 @@ dartelTpm = fullfile(cat12_path, 'templates_MNI152NLin2009cAsym',  ...
 start_cat(input_img, atlas, dartelTpm);
 
 atlas_dir = fullfile(CWD, 'Schaefer2018_Parcellations');
-label_subject_and_write_json(input_img, atlas_dir, num_cortex_verts);
+label_subject_and_write_json(input_img, atlas_dir, num_cortex_verts, [], ...
+                             struct('brain_surface', brain_surface));
 
 %% python MNE output
 make_mne_freesurfer_like(input_img, num_vertices);

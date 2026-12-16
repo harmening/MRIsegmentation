@@ -25,7 +25,9 @@ function label_subject_and_write_json(input_img, atlas_dir, num_vertices, out_js
 %                                   start at 0 (common for Python). If false, they start at 1.
 %       .IncludeMedialWall  <bool>  Default true. Keep labels <= 0 (medial wall/background).
 %       .ApplyInverseAffine <bool>  Default true. Apply inv(NIfTI affine) to surface vertices
-%                                   before writing mask_brain.obj (OBJ ends up in voxel coords).
+%                                   before writing the OBJ files (OBJ ends up in voxel coords).
+%       .brain_surface      <char>  Default 'mid'. Cortex surface written as mask_brain.obj:
+%                                   'pial', 'mid' (CAT12's central surface) or 'white'.
 %       .NameMapL / .NameMapR       containers.Map(int32->string) to override label names per hemi.
 %       .ColorMapL / .ColorMapR     containers.Map(int32->[r g b]) to override colors per hemi (0..1).
 %
@@ -33,18 +35,23 @@ function label_subject_and_write_json(input_img, atlas_dir, num_vertices, out_js
 % parcellation labels to every vertex via **spherical nearest-neighbor** transfer:
 %   1) Reads CAT12 outputs from <folder_of_input_img>/surf:
 %        - lh.central.<name>.gii, rh.central.<name>.gii
+%        - lh.pial.<name>.gii, rh.pial.<name>.gii, lh.white.<name>.gii, rh.white.<name>.gii
+%          (same vertex count and faces as the central surface)
 %        - lh.sphere.reg.<name>.gii, rh.sphere.reg.<name>.gii
-%   2) (Optional) Downsamples each hemisphere (central + sphere) to match the requested
-%      vertex budget while preserving 1:1 central↔sphere correspondence.
+%   2) (Optional) Downsamples each hemisphere of the central surface to exactly
+%      floor(0.5 * num_vertices) vertices and keeps the same vertices of the pial, white
+%      and sphere surfaces, so all surfaces share the reduced central faces.
 %   3) Transfers Schaefer labels from fsaverage6 to the subject by NN on the registered
 %      sphere (fold-informed alignment), using the static fsaverage6 files in atlas_dir.
-%   4) Concatenates LH then RH central surfaces, applies inv(NIfTI affine) from input_img,
-%      and writes a single high-resolution cortex as:
+%   4) Concatenates LH then RH of each surface, applies inv(NIfTI affine) from input_img,
+%      writes cortex_pial.obj, cortex_mid.obj and cortex_white.obj and copies the surface
+%      chosen by opts.brain_surface to:
 %          <folder_of_input_img>/mask_brain.obj
 %   5) Writes a pretty-printed JSON with one entry per parcel:
 %          <folder_of_input_img>/parcels.json
 %      Each entry contains:
-%          - "Vertices": indices (into mask_brain.obj) of all parcel vertices
+%          - "Vertices": indices (into mask_brain.obj and each cortex_*.obj) of all
+%                        parcel vertices
 %          - "Color":    [r, g, b] in 0..1 (from labelmap or overrides; fallback gray)
 %          - "Label":    parcel name (from labelmap or overrides; fallback "ID_<k> <hemi>")
 %          - "Region":   "LH" or "RH"
@@ -60,15 +67,21 @@ function label_subject_and_write_json(input_img, atlas_dir, num_vertices, out_js
 %     Please contact me for this.
 %
 % Outputs (written next to input_img unless out_json is specified):
-%   - mask_brain.obj        Combined cortex (LH then RH). OBJ uses 1-based faces (spec),
-%                           vertices transformed to voxel coordinates if ApplyInverseAffine=true.
+%   - cortex_pial.obj, cortex_mid.obj, cortex_white.obj
+%                           Combined cortex surfaces (LH then RH) with the same vertex order
+%                           and faces. OBJ uses 1-based faces (spec), vertices transformed
+%                           to voxel coordinates if ApplyInverseAffine=true.
+%   - mask_brain.obj        Copy of the cortex_*.obj chosen by opts.brain_surface.
 %   - parcels.json          Pretty-printed parcel metadata compatible with downstream tools.
 %
 % Example:
 %   % No downsampling, zero-indexed JSON (default)
 %   label_subject_and_write_json('/tmp/subj01/T1.nii', './Schaefer2018_Parcellations');
-%   % Downsample to ~20k total vertices (≈10k per hemi) before labeling
+%   % Downsample to 20k total vertices (10k per hemi) before labeling
 %   label_subject_and_write_json('/tmp/subj01/T1.nii', './Schaefer2018_Parcellations', 20000);
+%   % Pial instead of central surface as mask_brain.obj
+%   label_subject_and_write_json('/tmp/subj01/T1.nii', './Schaefer2018_Parcellations', ...
+%                                20000, [], struct('brain_surface', 'pial'));
 %
 % Notes:
 %   - Vertex indices in parcels.json refer to mask_brain.obj with LH vertices first, then RH.
@@ -97,6 +110,13 @@ if nargin < 5, opts = struct; end
 if ~isfield(opts,'ZeroIndexed'),       opts.ZeroIndexed = true; end
 if ~isfield(opts,'IncludeMedialWall'), opts.IncludeMedialWall = true; end
 if ~isfield(opts,'ApplyInverseAffine'),opts.ApplyInverseAffine = true; end
+if ~isfield(opts,'brain_surface'),     opts.brain_surface = 'mid'; end
+brain_surfaces = {'pial', 'mid', 'white'};
+if ~any(strcmp(opts.brain_surface, brain_surfaces))
+    error('label_subject_and_write_json:brain_surface', ...
+          'brain_surface must be ''pial'', ''mid'' or ''white'', not ''%s''.', ...
+          string(opts.brain_surface));
+end
 
 % --- load subject (CAT12) ---
 gL = gifti(fullfile(dirname,'surf', ['lh.central.'    name '.gii']));
@@ -105,6 +125,10 @@ sL = gifti(fullfile(dirname,'surf', ['lh.sphere.reg.' name '.gii']));
 sR = gifti(fullfile(dirname,'surf', ['rh.sphere.reg.' name '.gii']));
 assert(size(gL.vertices,1)==size(sL.vertices,1),'LH central/sphere mismatch');
 assert(size(gR.vertices,1)==size(sR.vertices,1),'RH central/sphere mismatch');
+pL = load_matching_surface(dirname, 'lh', 'pial',  name, gL);
+pR = load_matching_surface(dirname, 'rh', 'pial',  name, gR);
+wL = load_matching_surface(dirname, 'lh', 'white', name, gL);
+wR = load_matching_surface(dirname, 'rh', 'white', name, gR);
 
 
 if ~isempty(target_hemi) && target_hemi > 0
@@ -114,7 +138,9 @@ if ~isempty(target_hemi) && target_hemi > 0
         bndL.pos = double(gL.vertices); bndL.tri = double(gL.faces); bndL.Comment = 'LH';
         [NewL, I_L] = tess_downsize(bndL, target_hemi);
         gL.vertices = NewL.pos; gL.faces = NewL.tri;
-        % keep the same vertices on the sphere for 1:1 mapping
+        % keep the same vertices on the pial, white and sphere surfaces for 1:1 mapping
+        pL = pL(I_L, :);
+        wL = wL(I_L, :);
         sL.vertices = sL.vertices(I_L, :);
         if isprop(sL,'faces') && ~isempty(sL.faces)
             % optional: reindex sphere faces if present (not needed for labeling)
@@ -127,6 +153,8 @@ if ~isempty(target_hemi) && target_hemi > 0
         bndR.pos = double(gR.vertices); bndR.tri = double(gR.faces); bndR.Comment = 'RH';
         [NewR, I_R] = tess_downsize(bndR, target_hemi);
         gR.vertices = NewR.pos; gR.faces = NewR.tri;
+        pR = pR(I_R, :);
+        wR = wR(I_R, :);
         sR.vertices = sR.vertices(I_R, :);
         if isprop(sR,'faces') && ~isempty(sR.faces)
             sR.faces = reindex_faces(sR.faces, I_R, size(NewR.pos,1));
@@ -151,23 +179,26 @@ kdtR = KDTreeSearcher(fsR_v);   idxR = knnsearch(kdtR, sR.vertices);
 subjLabL = fsL_lab(idxL);
 subjLabR = fsR_lab(idxR);
 
-% --- combined cortex (LH+RH) ---
-V_L = gL.vertices; F_L = gL.faces;
-V_R = gR.vertices; F_R = gR.faces;
-nL  = size(V_L,1);
-V   = [V_L; V_R];
-F   = [F_L; (F_R + nL)];
+% --- combined cortex (LH+RH), one vertex array per surface, shared faces ---
+nL  = size(gL.vertices,1);
+F   = [double(gL.faces); double(gR.faces) + nL];
+V_surfaces = {[pL; pR], [double(gL.vertices); double(gR.vertices)], [wL; wR]};
 
 % --- apply inverse MRI affine to vertices (→ voxel space), then write OBJ ---
-obj_path = fullfile(dirname, 'mask_brain.obj');
 if opts.ApplyInverseAffine
     try
-        V = apply_inverse_affine_from_nifti(input_img, V);
+        V_surfaces = cellfun(@(V) apply_inverse_affine_from_nifti(input_img, V), ...
+                             V_surfaces, 'UniformOutput', false);
     catch ME
         warning('Inverse affine failed; writing OBJ in surface/world mm coords.\n%s', ME.message);
     end
 end
-write_obj(obj_path, V, F);
+for k = 1:numel(brain_surfaces)
+    write_obj(fullfile(dirname, ['cortex_' brain_surfaces{k} '.obj']), V_surfaces{k}, F);
+end
+obj_path = fullfile(dirname, 'mask_brain.obj');
+copyfile(fullfile(dirname, ['cortex_' opts.brain_surface '.obj']), obj_path);
+V = V_surfaces{strcmp(opts.brain_surface, brain_surfaces)};
 
 % --- load (optional) label maps for names/colors (per hemi) (STRICT) ---
 [nameKeyL, colorKeyL, nameOrdL, colorOrdL] = load_label_maps_strict(atlas_dir, 'L');
@@ -189,7 +220,8 @@ fid = fopen(out_json,'w');  assert(fid>0, 'Cannot open JSON for writing');
 fwrite(fid, jsonTxt, 'char');  fclose(fid);
 
 fprintf('Wrote %d parcels to %s\n', numel(parcels), out_json);
-fprintf('Wrote transformed cortex to %s (%d vertices, %d faces)\n', obj_path, size(V,1), size(F,1));
+fprintf('Wrote transformed cortex to %s (%s surface, %d vertices, %d faces)\n', ...
+        obj_path, opts.brain_surface, size(V,1), size(F,1));
 
 % ---------------- nested helpers ----------------
     function push_hemi(hemiChar, subjLab, offset, nameByKey, colorByKey, nameByOrd, colorByOrd)
@@ -222,6 +254,16 @@ fprintf('Wrote transformed cortex to %s (%d vertices, %d faces)\n', obj_path, si
 end % main
 
 % ---------- affine / IO helpers ----------
+function V = load_matching_surface(dirname, hemi, surface, name, central)
+    g = gifti(fullfile(dirname, 'surf', [hemi '.' surface '.' name '.gii']));
+    if size(g.vertices,1) ~= size(central.vertices,1) || ~isequal(g.faces, central.faces)
+        error('label_subject_and_write_json:surface', ...
+              '%s.%s.%s.gii does not have the vertices and faces of %s.central.%s.gii.', ...
+              hemi, surface, name, hemi, name);
+    end
+    V = double(g.vertices);
+end
+
 function Vout = apply_inverse_affine_from_nifti(nifti_path, Vin)
     Vhdr = spm_vol(nifti_path);      % requires SPM on path
     A    = Vhdr.mat;                 % voxel -> mm
@@ -369,9 +411,9 @@ function [NewTessMat, I, J] = tess_downsize(bnd, newNbVertices)
   % Prepare variables
   bnd.tri = double(bnd.tri);
   bnd.pos = double(bnd.pos);
-  dsFactor = newNbVertices / size(bnd.pos, 1);
-  % Matlab's reducepatch: reduce number of vertices
-  [NewTessMat.tri, NewTessMat.pos] = reducepatch(bnd.tri, bnd.pos, dsFactor);
+  % Matlab's reducepatch takes the number of faces; a closed surface has 2V - 4
+  newNbFaces = 2 * newNbVertices - 4;
+  [NewTessMat.tri, NewTessMat.pos] = reducepatch(bnd.tri, bnd.pos, newNbFaces);
   % Find the vertices that were kept by reducepatch
   [~, I, J] = intersect(bnd.pos, NewTessMat.pos, 'rows');
   % Re-order the vertices so that they are in the same order in the output surface
@@ -383,6 +425,19 @@ function [NewTessMat, I, J] = tess_downsize(bnd, newNbVertices)
   NewTessMat.tri = iSortFaces(NewTessMat.tri);
   % Set the
   J = (1:length(J))';
+  if numel(I) ~= newNbVertices || size(NewTessMat.tri, 1) ~= newNbFaces
+      error('label_subject_and_write_json:tess_downsize', ...
+            '%s: reducepatch returned %d vertices and %d faces instead of %d and %d.', ...
+            bnd.Comment, numel(I), size(NewTessMat.tri, 1), newNbVertices, newNbFaces);
+  end
+  edges = sort([NewTessMat.tri(:, [1 2]); NewTessMat.tri(:, [2 3]); NewTessMat.tri(:, [3 1])], 2);
+  [~, ~, edge_index] = unique(edges, 'rows');
+  num_nonmanifold_edges = nnz(accumarray(edge_index, 1) ~= 2);
+  if num_nonmanifold_edges > 0
+      warning('label_subject_and_write_json:tess_downsize', ...
+              '%s: the reduced surface has %d edges not shared by exactly two faces.', ...
+              bnd.Comment, num_nonmanifold_edges);
+  end
 end
 
 function y = iff(cond, a, b), if cond, y = a; else, y = b; end, end
