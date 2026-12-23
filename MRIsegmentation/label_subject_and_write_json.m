@@ -28,6 +28,8 @@ function label_subject_and_write_json(input_img, atlas_dir, num_vertices, out_js
 %                                   before writing the OBJ files (OBJ ends up in voxel coords).
 %       .brain_surface      <char>  Default 'mid'. Cortex surface written as mask_brain.obj:
 %                                   'pial', 'mid' (CAT12's central surface) or 'white'.
+%       .inflated_surface   <char>  Default 'white'. Cortex surface inflated to
+%                                   cortex_inflated.obj: 'pial', 'mid' or 'white'.
 %       .NameMapL / .NameMapR       containers.Map(int32->string) to override label names per hemi.
 %       .ColorMapL / .ColorMapR     containers.Map(int32->[r g b]) to override colors per hemi (0..1).
 %
@@ -47,7 +49,11 @@ function label_subject_and_write_json(input_img, atlas_dir, num_vertices, out_js
 %      writes cortex_pial.obj, cortex_mid.obj and cortex_white.obj and copies the surface
 %      chosen by opts.brain_surface to:
 %          <folder_of_input_img>/mask_brain.obj
-%   5) Writes a pretty-printed JSON with one entry per parcel:
+%   5) Inflates each hemisphere of the surface chosen by opts.inflated_surface in world
+%      mm with spm_mesh_inflate (round(0.008 * V) steps for V vertices), centers it in
+%      y and z, moves its medial extreme to x = 0 and writes LH then RH to:
+%          <folder_of_input_img>/cortex_inflated.obj
+%   6) Writes a pretty-printed JSON with one entry per parcel:
 %          <folder_of_input_img>/parcels.json
 %      Each entry contains:
 %          - "Vertices": indices (into mask_brain.obj and each cortex_*.obj) of all
@@ -72,6 +78,9 @@ function label_subject_and_write_json(input_img, atlas_dir, num_vertices, out_js
 %                           and faces. OBJ uses 1-based faces (spec), vertices transformed
 %                           to voxel coordinates if ApplyInverseAffine=true.
 %   - mask_brain.obj        Copy of the cortex_*.obj chosen by opts.brain_surface.
+%   - cortex_inflated.obj   Inflated cortex (LH then RH) with the vertex order and faces of
+%                           mask_brain.obj, in mm with the hemispheres side by side, not in
+%                           the space of the MRI (ApplyInverseAffine does not apply).
 %   - parcels.json          Pretty-printed parcel metadata compatible with downstream tools.
 %
 % Example:
@@ -116,6 +125,12 @@ if ~any(strcmp(opts.brain_surface, brain_surfaces))
     error('label_subject_and_write_json:brain_surface', ...
           'brain_surface must be ''pial'', ''mid'' or ''white'', not ''%s''.', ...
           string(opts.brain_surface));
+end
+if ~isfield(opts,'inflated_surface'),  opts.inflated_surface = 'white'; end
+if ~any(strcmp(opts.inflated_surface, brain_surfaces))
+    error('label_subject_and_write_json:inflated_surface', ...
+          'inflated_surface must be ''pial'', ''mid'' or ''white'', not ''%s''.', ...
+          string(opts.inflated_surface));
 end
 
 % --- load subject (CAT12) ---
@@ -184,6 +199,11 @@ nL  = size(gL.vertices,1);
 F   = [double(gL.faces); double(gR.faces) + nL];
 V_surfaces = {[pL; pR], [double(gL.vertices); double(gR.vertices)], [wL; wR]};
 
+% --- inflated cortex in world mm, hemispheres side by side ---
+V_world = V_surfaces{strcmp(opts.inflated_surface, brain_surfaces)};
+[V_inflated_L, num_steps_L] = inflate_hemisphere(V_world(1:nL, :), double(gL.faces), 'lh');
+[V_inflated_R, num_steps_R] = inflate_hemisphere(V_world(nL+1:end, :), double(gR.faces), 'rh');
+
 % --- apply inverse MRI affine to vertices (→ voxel space), then write OBJ ---
 if opts.ApplyInverseAffine
     try
@@ -199,6 +219,8 @@ end
 obj_path = fullfile(dirname, 'mask_brain.obj');
 copyfile(fullfile(dirname, ['cortex_' opts.brain_surface '.obj']), obj_path);
 V = V_surfaces{strcmp(opts.brain_surface, brain_surfaces)};
+inflated_path = fullfile(dirname, 'cortex_inflated.obj');
+write_obj(inflated_path, [V_inflated_L; V_inflated_R], F);
 
 % --- load (optional) label maps for names/colors (per hemi) (STRICT) ---
 [nameKeyL, colorKeyL, nameOrdL, colorOrdL] = load_label_maps_strict(atlas_dir, 'L');
@@ -222,6 +244,8 @@ fwrite(fid, jsonTxt, 'char');  fclose(fid);
 fprintf('Wrote %d parcels to %s\n', numel(parcels), out_json);
 fprintf('Wrote transformed cortex to %s (%s surface, %d vertices, %d faces)\n', ...
         obj_path, opts.brain_surface, size(V,1), size(F,1));
+fprintf('Wrote inflated cortex to %s (%s surface, %d LH and %d RH inflation steps)\n', ...
+        inflated_path, opts.inflated_surface, num_steps_L, num_steps_R);
 
 % ---------------- nested helpers ----------------
     function push_hemi(hemiChar, subjLab, offset, nameByKey, colorByKey, nameByOrd, colorByOrd)
@@ -262,6 +286,19 @@ function V = load_matching_surface(dirname, hemi, surface, name, central)
               hemi, surface, name, hemi, name);
     end
     V = double(g.vertices);
+end
+
+function [V, num_steps] = inflate_hemisphere(V, F, hemi)
+    num_steps = max(1, round(0.008 * size(V,1)));
+    inflated = spm_mesh_inflate(struct('vertices', V, 'faces', F), num_steps);
+    V = inflated.vertices;
+    bbox_center = (min(V) + max(V)) / 2;
+    V(:,2:3) = V(:,2:3) - bbox_center(2:3);
+    if strcmp(hemi, 'lh')
+        V(:,1) = V(:,1) - max(V(:,1));
+    else
+        V(:,1) = V(:,1) - min(V(:,1));
+    end
 end
 
 function Vout = apply_inverse_affine_from_nifti(nifti_path, Vin)

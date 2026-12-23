@@ -38,8 +38,9 @@ function start_segmentation_cedalion(input_img, T2_optional, ...
 % are store as mask_scalp<num_verts>.stl and mask_scalp<num_verts>_smoothed.stl
 % and SPM cortex mesh as mask_cortex<num_verts>.stl.
 % CAT12 cortex surfaces are stored as cortex_pial.obj, cortex_mid.obj and
-% cortex_white.obj, the one chosen by brain_surface also as mask_brain.obj, and
-% their parcellation information as parcels.json.
+% cortex_white.obj, the one chosen by brain_surface also as mask_brain.obj, the
+% inflated white surface as cortex_inflated.obj, and their parcellation
+% information as parcels.json.
 % Nirfast meshes (mesh6_maxvox2.msh) in RAS for photon simulation using NIRFAST.
 % 
 % (c) Nils Harmening, September 2025
