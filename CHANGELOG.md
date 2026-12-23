@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.2 (2026-12-23)
+- fNIRS/DOT pipeline: inflated cortex as `cortex_inflated.obj`, with the vertex order and faces of `mask_brain.obj`; the option `inflated_surface` of `label_subject_and_write_json` chooses the surface that is inflated (default `white`)
+- fNIRS/DOT pipeline: each cortex vertex gets the parcel label of the nearest fsaverage vertex, with both spheres scaled to unit length; v1.2 and v1.2.1 gave 20 % of the vertices the label of a neighboring parcel (four templates at 25,000 vertices), so rebuild the `parcels.json` of those versions
+
 ## v1.2.1 (2026-12-16)
 - fNIRS/DOT pipeline: pial, central and white cortex surfaces as `cortex_*.obj`; the new argument `brain_surface` chooses `mask_brain.obj` (default `mid`, as before)
 - fNIRS/DOT pipeline: the cortex has exactly the requested number of vertices instead of two more, so vertex indices of earlier runs do not carry over

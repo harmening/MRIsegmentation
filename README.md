@@ -108,7 +108,7 @@ $ matlab -r "start_segmentation_cedalion('./example_head/T1.nii'); exit;"
   - `do_preprocessing` (default `false`): [translation into the ACPC-coordinate system](#translation-to-acpc) with atra before the segmentation. The artefact sourcemodel of the EEG pipeline is only created with this option.
   - `do_background_removal` (default `false`): sets the image background to zero and pads faces that are cut off by the field of view. The pipeline then continues on `<name>_head.nii`. Use it when the segmentation stops with `check_segmentation:classes` (SPM returned empty tissue classes).
   - `brain_surface` (default `'mid'`, fNIRS/DOT pipeline only): the CAT12 cortex surface written as `mask_brain.obj`, `'pial'`, `'mid'` (CAT12's central surface) or `'white'`. Like CAT12's own pial surface, `cortex_pial.obj` is closed but intersects itself where the banks of narrow sulci touch and at the midline; use `'mid'` where an intersection-free surface matters.
-- Results are stored next to the MRI scan. The fNIRS/DOT pipeline writes all three cortex surfaces as `cortex_pial.obj`, `cortex_mid.obj` and `cortex_white.obj` with 15,000 vertices each, the same vertex order and the same faces, so the vertex indices in `parcels.json` hold for each of them.
+- Results are stored next to the MRI scan. The fNIRS/DOT pipeline writes all three cortex surfaces as `cortex_pial.obj`, `cortex_mid.obj` and `cortex_white.obj` with 15,000 vertices each, the same vertex order and the same faces, so the vertex indices in `parcels.json` hold for each of them. It also writes `cortex_inflated.obj`, the inflated white surface with the same vertex order and faces, in mm with the two hemispheres side by side, not in the space of the MRI.
 
 ### Docker
 The `Dockerfile` builds the pipeline with all its pinned dependencies (`docker/dependencies/install_dependencies.sh`) as two images:
@@ -118,8 +118,8 @@ The `Dockerfile` builds the pipeline with all its pinned dependencies (`docker/d
 Inside both images `mriseg "<matlab statement>"` runs one statement of the pipeline:
 ```bash
 # Released image
-$ docker pull ghcr.io/harmening/mrisegmentation:v1.2
-$ docker run --rm -v /path/to/data:/data ghcr.io/harmening/mrisegmentation:v1.2 \
+$ docker pull ghcr.io/harmening/mrisegmentation:v1.2.2
+$ docker run --rm -v /path/to/data:/data ghcr.io/harmening/mrisegmentation:v1.2.2 \
       mriseg "start_segmentation_cedalion('/data/sub01/T1.nii')"
 ```
 ```bash
@@ -233,6 +233,10 @@ is enabled by the additional creation of neck-extended meshes.
   Schaefer2018 atlas [[10]](#ref10).
 - It is a widely used parcellation of the human cerebral cortex based on <br>
   intrinsic functional connectivity MRI.<br>
+- The labels come from CBIG's fsaverage annotation with 600 parcels and 17 networks <br>
+  ([`?h.Schaefer2018_600Parcels_17Networks_order.annot`](https://github.com/ThomasYeoLab/CBIG/tree/d1454a611f7de10a3b36665e6fbb3fb6c770d140/stable_projects/brain_parcellation/Schaefer2018_LocalGlobal/Parcellations/FreeSurfer5.3/fsaverage/label), CBIG commit `d1454a6`), <br>
+  stored as `Schaefer2018_Parcellations/fsaverage.?.Schaefer17_600.label.gii`. Each cortex vertex <br>
+  gets the label of the nearest fsaverage vertex on the sphere CAT12 registered it to.<br>
 <br>
 
 
@@ -274,7 +278,7 @@ If you find MRIsegmentation useful for your research, please consider citing:
         month = {11},
         title = {{MRIsegmentation}},
         url = {https://github.com/harmening/MRIsegmentation},
-        version = {1.2.1},
+        version = {1.2.2},
         year = {2022}
 }
 ```
