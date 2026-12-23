@@ -28,8 +28,8 @@ function start_segmentation_cedalion(input_img, T2_optional, ...
 %    using iso2mesh and CGAL.
 % 5. start_cat calls CAT12 for reliable gm and wm surface extraction.
 % 6. CAT12's gm/wm output meshes are used by label_subject_and_write_json for
-%    exporting the pial, mid and white cortex surfaces and adding
-%    SchaeferParcels to them.
+%    exporting the pial, mid and white cortex surfaces and labelling each
+%    vertex with the Schaefer parcel of the nearest fsaverage vertex.
 %
 % Example:
 % segmentmri('/tmp/head/1/T1.nii'); 

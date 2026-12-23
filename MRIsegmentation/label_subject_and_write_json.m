@@ -5,12 +5,10 @@ function label_subject_and_write_json(input_img, atlas_dir, num_vertices, out_js
 %   input_img     <string>  Full path to a subject T1 (or any NIfTI in the CAT12 output
 %                           folder). Its folder is used to locate CAT12 surfaces and its
 %                           affine is used to transform the final OBJ to voxel space.
-%   atlas_dir     <string>  Folder containing the precomputed fsaverage6 assets (created
-%                           once via the Python helper):
-%                               fsaverage6.L.sphere.reg.surf.gii
-%                               fsaverage6.R.sphere.reg.surf.gii
-%                               fsaverage6.L.Schaefer17_<N>.label.gii
-%                               fsaverage6.R.Schaefer17_<N>.label.gii
+%   atlas_dir     <string>  Folder containing the precomputed atlas assets (created once
+%                           via the Python helper):
+%                               fsaverage.L.Schaefer17_<N>.label.gii        (one label per
+%                               fsaverage.R.Schaefer17_<N>.label.gii         fsaverage vertex)
 %                               fsaverage6.L.Schaefer17_<N>.labelmap.json   (optional)
 %                               fsaverage6.R.Schaefer17_<N>.labelmap.json   (optional)
 %   num_vertices  <int>     (Optional) Target total vertex count for the combined cortex.
@@ -43,8 +41,10 @@ function label_subject_and_write_json(input_img, atlas_dir, num_vertices, out_js
 %   2) (Optional) Downsamples each hemisphere of the central surface to exactly
 %      floor(0.5 * num_vertices) vertices and keeps the same vertices of the pial, white
 %      and sphere surfaces, so all surfaces share the reduced central faces.
-%   3) Transfers Schaefer labels from fsaverage6 to the subject by NN on the registered
-%      sphere (fold-informed alignment), using the static fsaverage6 files in atlas_dir.
+%   3) Transfers Schaefer labels from fsaverage to the subject: each vertex gets the label
+%      of the nearest fsaverage vertex, with the subject's registered sphere and the
+%      fsaverage sphere (CAT12's templates_surfaces/?h.sphere.freesurfer.gii) both scaled
+%      to unit length.
 %   4) Concatenates LH then RH of each surface, applies inv(NIfTI affine) from input_img,
 %      writes cortex_pial.obj, cortex_mid.obj and cortex_white.obj and copies the surface
 %      chosen by opts.brain_surface to:
@@ -67,9 +67,10 @@ function label_subject_and_write_json(input_img, atlas_dir, num_vertices, out_js
 %
 % Requirements:
 %   - SPM on path (for spm_vol to get the NIfTI affine).
+%   - CAT12 on path (its templates_surfaces folder holds the fsaverage spheres).
 %   - CAT12 surfaces present in <folder_of_input_img>/surf with the <name> derived from
 %     input_img’s filename.
-%   - fsaverage6 atlas assets in atlas_dir. Other parcellation atlasses can also be prepared.
+%   - fsaverage atlas assets in atlas_dir. Other parcellation atlasses can also be prepared.
 %     Please contact me for this.
 %
 % Outputs (written next to input_img unless out_json is specified):
@@ -132,6 +133,8 @@ if ~any(strcmp(opts.inflated_surface, brain_surfaces))
           'inflated_surface must be ''pial'', ''mid'' or ''white'', not ''%s''.', ...
           string(opts.inflated_surface));
 end
+fsaverage_sphere_L = fsaverage_sphere_path('lh');
+fsaverage_sphere_R = fsaverage_sphere_path('rh');
 
 % --- load subject (CAT12) ---
 gL = gifti(fullfile(dirname,'surf', ['lh.central.'    name '.gii']));
@@ -178,19 +181,19 @@ if ~isempty(target_hemi) && target_hemi > 0
 end
 
 % --- load fsaverage sphere + labels (static) ---
-fsL = gifti(fullfile(atlas_dir,'fsaverage6.L.sphere.reg.surf.gii'));
-fsR = gifti(fullfile(atlas_dir,'fsaverage6.R.sphere.reg.surf.gii'));
-labL_g = gifti(fullfile(atlas_dir,'fsaverage6.L.Schaefer17_600.label.gii')); % adjust atlas if needed
-labR_g = gifti(fullfile(atlas_dir,'fsaverage6.R.Schaefer17_600.label.gii'));
+fsL = gifti(fsaverage_sphere_L);
+fsR = gifti(fsaverage_sphere_R);
+labL_g = gifti(fullfile(atlas_dir,'fsaverage.L.Schaefer17_600.label.gii')); % adjust atlas if needed
+labR_g = gifti(fullfile(atlas_dir,'fsaverage.R.Schaefer17_600.label.gii'));
 fsL_v  = fsL.vertices;   fsR_v  = fsR.vertices;
 fsL_lab = int32(labL_g.cdata(:));
 fsR_lab = int32(labR_g.cdata(:));
 assert(size(fsL_v,1)==numel(fsL_lab),'LH fsavg sphere/label length mismatch');
 assert(size(fsR_v,1)==numel(fsR_lab),'RH fsavg sphere/label length mismatch');
 
-% --- NN on registered sphere: fsavg → subject (now at possibly downsampled density) ---
-kdtL = KDTreeSearcher(fsL_v);   idxL = knnsearch(kdtL, sL.vertices);
-kdtR = KDTreeSearcher(fsR_v);   idxR = knnsearch(kdtR, sR.vertices);
+% --- NN on the registered spheres scaled to unit length: fsavg → subject ---
+kdtL = KDTreeSearcher(unit_length(fsL_v));   idxL = knnsearch(kdtL, unit_length(sL.vertices));
+kdtR = KDTreeSearcher(unit_length(fsR_v));   idxR = knnsearch(kdtR, unit_length(sR.vertices));
 subjLabL = fsL_lab(idxL);
 subjLabR = fsR_lab(idxR);
 
@@ -288,6 +291,21 @@ function V = load_matching_surface(dirname, hemi, surface, name, central)
     V = double(g.vertices);
 end
 
+function sphere_path = fsaverage_sphere_path(hemi)
+    cat12_dir = fileparts(which('cat12'));
+    sphere_path = fullfile(cat12_dir, 'templates_surfaces', [hemi '.sphere.freesurfer.gii']);
+    if isempty(cat12_dir) || ~exist(sphere_path, 'file')
+        error('label_subject_and_write_json:fsaverage_sphere', ...
+              'Cannot find the fsaverage sphere %s.sphere.freesurfer.gii of CAT12 (%s).', ...
+              hemi, sphere_path);
+    end
+end
+
+function U = unit_length(V)
+    V = double(V);
+    U = V ./ vecnorm(V, 2, 2);
+end
+
 function [V, num_steps] = inflate_hemisphere(V, F, hemi)
     num_steps = max(1, round(0.008 * size(V,1)));
     inflated = spm_mesh_inflate(struct('vertices', V, 'faces', F), num_steps);
@@ -311,8 +329,8 @@ end
 
 function write_obj(path, V, F)
     fid = fopen(path,'w'); assert(fid>0, 'Cannot write OBJ');
-    for i=1:size(V,1), fprintf(fid, 'v %.6f %.6f %.6f\n', V(i,1), V(i,2), V(i,3)); end
-    for i=1:size(F,1), fprintf(fid, 'f %d %d %d\n', F(i,1), F(i,2), F(i,3)); end
+    fprintf(fid, 'v %.6f %.6f %.6f\n', V.');
+    fprintf(fid, 'f %d %d %d\n', F.');
     fclose(fid);
 end
 
