@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.3.0 (2026-12-24)
+- fNIRS/DOT pipeline: new last step `export_segmentation` writes masks, scalp and cortex surfaces, `parcels.json`, the deformation fields and `segmentation.json` to `segmentation/` beside the MRI scan, named after the scan and on its grid; after background removal it crops the masks and `iy_` back to that grid, shifts the surface vertices and clips the scalp to the volume of the scan
+
 ## v1.2.2 (2026-12-23)
 - fNIRS/DOT pipeline: inflated cortex as `cortex_inflated.obj`, with the vertex order and faces of `mask_brain.obj`; the option `inflated_surface` of `label_subject_and_write_json` chooses the surface that is inflated (default `white`)
 - fNIRS/DOT pipeline: each cortex vertex gets the parcel label of the nearest fsaverage vertex, with both spheres scaled to unit length; v1.2 and v1.2.1 gave 20 % of the vertices the label of a neighboring parcel (four templates at 25,000 vertices), so rebuild the `parcels.json` of those versions

@@ -30,6 +30,9 @@ function start_segmentation_cedalion(input_img, T2_optional, ...
 % 6. CAT12's gm/wm output meshes are used by label_subject_and_write_json for
 %    exporting the pial, mid and white cortex surfaces and labelling each
 %    vertex with the Schaefer parcel of the nearest fsaverage vertex.
+% 7. export_segmentation collects the masks, surfaces, parcels and
+%    deformation fields on the grid of input_img in the folder segmentation
+%    beside it (cropped back from the padding of the background removal).
 %
 % Example:
 % segmentmri('/tmp/head/1/T1.nii'); 
@@ -40,7 +43,8 @@ function start_segmentation_cedalion(input_img, T2_optional, ...
 % CAT12 cortex surfaces are stored as cortex_pial.obj, cortex_mid.obj and
 % cortex_white.obj, the one chosen by brain_surface also as mask_brain.obj, the
 % inflated white surface as cortex_inflated.obj, and their parcellation
-% information as parcels.json.
+% information as parcels.json. The files a head model needs are exported to
+% the folder segmentation beside input_img (see export_segmentation).
 % Nirfast meshes (mesh6_maxvox2.msh) in RAS for photon simulation using NIRFAST.
 % 
 % (c) Nils Harmening, September 2025
@@ -70,6 +74,7 @@ if strcmp(ext, '.gz')
     input_img = fullfile(filepath, base_filename);
     [filepath, base_filename, ext] = fileparts(input_img);
 end
+given_img = input_img;
 
 % DEFAULT MESH SIZE SETTINGS:
 num_vertices = 15000; % number of vertices for scalp and SPM cortex mesh
@@ -144,5 +149,8 @@ label_subject_and_write_json(input_img, atlas_dir, num_cortex_verts, [], ...
 
 %% python MNE output
 make_mne_freesurfer_like(input_img, num_vertices);
+
+%% Export the files of a head model on the grid of the given image
+export_segmentation(given_img, input_img);
 
 end % start_segmentation

@@ -109,6 +109,7 @@ $ matlab -r "start_segmentation_cedalion('./example_head/T1.nii'); exit;"
   - `do_background_removal` (default `false`): sets the image background to zero and pads faces that are cut off by the field of view. The pipeline then continues on `<name>_head.nii`. Use it when the segmentation stops with `check_segmentation:classes` (SPM returned empty tissue classes).
   - `brain_surface` (default `'mid'`, fNIRS/DOT pipeline only): the CAT12 cortex surface written as `mask_brain.obj`, `'pial'`, `'mid'` (CAT12's central surface) or `'white'`. Like CAT12's own pial surface, `cortex_pial.obj` is closed but intersects itself where the banks of narrow sulci touch and at the midline; use `'mid'` where an intersection-free surface matters.
 - Results are stored next to the MRI scan. The fNIRS/DOT pipeline writes all three cortex surfaces as `cortex_pial.obj`, `cortex_mid.obj` and `cortex_white.obj` with 15,000 vertices each, the same vertex order and the same faces, so the vertex indices in `parcels.json` hold for each of them. It also writes `cortex_inflated.obj`, the inflated white surface with the same vertex order and faces, in mm with the two hemispheres side by side, not in the space of the MRI.
+- As its last step the fNIRS/DOT pipeline calls `export_segmentation`, which collects the results in `segmentation/` beside the MRI scan: the six tissue masks, `mask_scalp.obj`, `mask_brain.obj`, `cortex_{pial,mid,white,inflated}.obj`, `parcels.json`, the deformation fields `y_<name>.nii` and `iy_<name>.nii`, and `segmentation.json`. All files are named after the scan and lie on its grid, also after `do_background_removal`. The header of `MRIsegmentation/export_segmentation.m` describes the files and the crop.
 
 ### Docker
 The `Dockerfile` builds the pipeline with all its pinned dependencies (`docker/dependencies/install_dependencies.sh`) as two images:
@@ -118,8 +119,8 @@ The `Dockerfile` builds the pipeline with all its pinned dependencies (`docker/d
 Inside both images `mriseg "<matlab statement>"` runs one statement of the pipeline:
 ```bash
 # Released image
-$ docker pull ghcr.io/harmening/mrisegmentation:v1.2.2
-$ docker run --rm -v /path/to/data:/data ghcr.io/harmening/mrisegmentation:v1.2.2 \
+$ docker pull ghcr.io/harmening/mrisegmentation:v1.3.0
+$ docker run --rm -v /path/to/data:/data ghcr.io/harmening/mrisegmentation:v1.3.0 \
       mriseg "start_segmentation_cedalion('/data/sub01/T1.nii')"
 ```
 ```bash
@@ -278,7 +279,7 @@ If you find MRIsegmentation useful for your research, please consider citing:
         month = {11},
         title = {{MRIsegmentation}},
         url = {https://github.com/harmening/MRIsegmentation},
-        version = {1.2.2},
+        version = {1.3.0},
         year = {2022}
 }
 ```

@@ -13,6 +13,7 @@ function mriseg_standalone(statement)
 %#function applyDeformation start_cat read_cat label_subject_and_write_json
 %#function make_mne_freesurfer_like transform_to_ctf spharm
 %#function warp_HArtMuT_sources export_fieldtrip_hartmut_bnd
+%#function export_segmentation
 
 if nargin ~= 1
     error('Usage: mriseg "<matlab statement>"');
